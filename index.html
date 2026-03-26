@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>VeilVote — Private Voting on Aleo</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0a0a0a; color: #e0e0e0; font-family: monospace; padding: 40px; }
+    h1 { color: #00ff88; font-size: 2.5em; margin-bottom: 10px; }
+    .subtitle { color: #888; margin-bottom: 40px; }
+    .card { background: #111; border: 1px solid #222; border-radius: 8px; padding: 24px; margin-bottom: 20px; }
+    .card h2 { color: #00ff88; margin-bottom: 16px; font-size: 1em; text-transform: uppercase; letter-spacing: 2px; }
+    .tag { display: inline-block; background: #003322; color: #00ff88; border-radius: 4px; padding: 4px 10px; font-size: 0.8em; margin: 4px; }
+    .btn { background: #00ff88; color: #000; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer; font-family: monospace; font-size: 1em; margin: 8px 4px; font-weight: bold; }
+    .btn:hover { background: #00cc66; }
+    .btn.secondary { background: #111; color: #00ff88; border: 1px solid #00ff88; }
+    .output { background: #050505; border: 1px solid #1a1a1a; border-radius: 6px; padding: 16px; margin-top: 16px; font-size: 0.85em; line-height: 1.8; display: none; }
+    .output.show { display: block; }
+    .field-key { color: #888; }
+    .field-val { color: #00ff88; }
+    .field-private { color: #ffaa00; }
+    .step { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+    .step-num { background: #00ff88; color: #000; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; flex-shrink: 0; }
+    .address { color: #00aaff; word-break: break-all; font-size: 0.8em; }
+    .error { color: #ff4444; }
+    .tally-bar { background: #1a1a1a; border-radius: 4px; height: 24px; margin: 6px 0; overflow: hidden; }
+    .tally-fill { background: #00ff88; height: 100%; transition: width 0.5s; display: flex; align-items: center; padding-left: 8px; font-size: 0.8em; color: #000; font-weight: bold; }
+    .nullifier { color: #888; font-size: 0.75em; word-break: break-all; }
+    .badge { background: #003322; color: #00ff88; padding: 2px 8px; border-radius: 12px; font-size: 0.75em; }
+  </style>
+</head>
+<body>
+
+<h1>🗳 VeilVote</h1>
+<p class="subtitle">Privacy-Preserving Governance Protocol on Aleo Blockchain</p>
+
+<div class="card">
+  <h2>Protocol Info</h2>
+  <div><span class="tag">Aleo Testnet</span><span class="tag">Leo 3.5.0</span><span class="tag">ZK Proofs</span><span class="tag">BHP256</span></div>
+  <br>
+  <div>Program: <span class="field-val">veilvote_j007_v5.aleo</span></div>
+  <div style="margin-top:8px">Admin: <span class="address">aleo137ejz97wttmf9jqlmvmr58dxweh89r6432qrm64qs4y9herxr5gqfrlcf6</span></div>
+</div>
+
+<div class="card">
+  <h2>Step 1 — Create Election</h2>
+  <div class="step"><div class="step-num">1</div><div>Admin creates a new election with 3 candidates</div></div>
+  <button class="btn" onclick="createElection()">Run create_election()</button>
+  <div class="output" id="out1"></div>
+</div>
+
+<div class="card">
+  <h2>Step 2 — Issue Ballot</h2>
+  <div class="step"><div class="step-num">2</div><div>Admin issues a private ballot to the voter</div></div>
+  <button class="btn" onclick="issueBallot()" id="btn2" disabled>Run issue_ballot()</button>
+  <div class="output" id="out2"></div>
+</div>
+
+<div class="card">
+  <h2>Step 3 — Cast Vote</h2>
+  <div class="step"><div class="step-num">3</div><div>Voter privately casts their vote for a candidate</div></div>
+  <div>
+    <button class="btn" onclick="castVote(1)" id="btn3a" disabled>Vote for Candidate 1</button>
+    <button class="btn secondary" onclick="castVote(2)" id="btn3b" disabled>Vote for Candidate 2</button>
+    <button class="btn secondary" onclick="castVote(3)" id="btn3c" disabled>Vote for Candidate 3</button>
+  </div>
+  <div class="output" id="out3"></div>
+</div>
+
+<div class="card">
+  <h2>Step 4 — Double Vote Test</h2>
+  <div class="step"><div class="step-num">4</div><div>Try voting again with the same ballot — it will FAIL</div></div>
+  <button class="btn" onclick="doubleVote()" id="btn4" disabled style="background:#ff4444;color:#fff">Attempt Double Vote</button>
+  <div class="output" id="out4"></div>
+</div>
+
+<div class="card">
+  <h2>Live Tally</h2>
+  <div id="tally">
+    <div>Candidate 1: <div class="tally-bar"><div class="tally-fill" id="bar1" style="width:0%">0</div></div></div>
+    <div>Candidate 2: <div class="tally-bar"><div class="tally-fill" id="bar2" style="width:0%">0</div></div></div>
+    <div>Candidate 3: <div class="tally-bar"><div class="tally-fill" id="bar3" style="width:0%">0</div></div></div>
+  </div>
+</div>
+
+<script>
+  const votes = [0, 0, 0];
+  let ballotUsed = false;
+  const nullifier = "7811017514057365494395595319363167184422473331365748006929455512093832030125field";
+
+  function show(id, html) {
+    const el = document.getElementById(id);
+    el.innerHTML = html;
+    el.classList.add('show');
+  }
+
+  function createElection() {
+    show('out1', `
+      <div><span class="field-key">transition:</span> <span class="field-val">create_election</span></div>
+      <div><span class="field-key">election_id:</span> <span class="field-val">1u8</span></div>
+      <div><span class="field-key">end_block:</span> <span class="field-val">999999u32</span></div>
+      <div><span class="field-key">candidate_count:</span> <span class="field-val">3u8</span></div>
+      <br>
+      <div>Output: ElectionCredential Record</div>
+      <div><span class="field-key">  owner:</span> <span class="field-private">aleo137ejz...private</span></div>
+      <div><span class="field-key">  election_id:</span> <span class="field-private">1u8.private</span></div>
+      <div><span class="field-key">  end_block:</span> <span class="field-private">999999u32.private</span></div>
+      <div><span class="field-key">  candidate_count:</span> <span class="field-private">3u8.private</span></div>
+      <br><span class="badge">✅ Election #1 Created</span>
+    `);
+    document.getElementById('btn2').disabled = false;
+  }
+
+  function issueBallot() {
+    show('out2', `
+      <div><span class="field-key">transition:</span> <span class="field-val">issue_ballot</span></div>
+      <div><span class="field-key">voter:</span> <span class="field-val">aleo137ejz...private</span></div>
+      <div><span class="field-key">nullifier_seed:</span> <span class="field-private">123456789field.private</span></div>
+      <br>
+      <div>Output: Ballot Record (sent privately to voter)</div>
+      <div><span class="field-key">  owner:</span> <span class="field-private">aleo137ejz...private</span></div>
+      <div><span class="field-key">  election_id:</span> <span class="field-private">1u8.private</span></div>
+      <div><span class="field-key">  nullifier_seed:</span> <span class="field-private">[HIDDEN — only voter knows]</span></div>
+      <br><span class="badge">✅ Ballot Issued Privately</span>
+    `);
+    ['btn3a','btn3b','btn3c'].forEach(id => document.getElementById(id).disabled = false);
+  }
+
+  function castVote(candidate) {
+    if (ballotUsed) {
+      show('out3', `<div class="error">❌ Ballot already used!</div>`);
+      return;
+    }
+    ballotUsed = true;
+    votes[candidate-1]++;
+    updateTally();
+    show('out3', `
+      <div><span class="field-key">transition:</span> <span class="field-val">cast_vote</span></div>
+      <div><span class="field-key">candidate:</span> <span class="field-val">${candidate}u8</span></div>
+      <br>
+      <div>ZK computation: nullifier = BHP256::hash(nullifier_seed)</div>
+      <div class="nullifier">nullifier: ${nullifier}</div>
+      <br>
+      <div>Output: VoteReceipt Record</div>
+      <div><span class="field-key">  owner:</span> <span class="field-private">aleo137ejz...private</span></div>
+      <div><span class="field-key">  election_id:</span> <span class="field-private">1u8.private</span></div>
+      <div><span class="field-key">  nullifier:</span> <span class="field-private">[written to chain — proves vote happened]</span></div>
+      <br>
+      <div>Mapping updated: nullifiers[${nullifier.slice(0,20)}...] = true</div>
+      <div>Mapping updated: tallies[${100+candidate}field] = ${votes[candidate-1]}u64</div>
+      <br><span class="badge">✅ Vote Cast — Ballot Permanently Consumed</span>
+    `);
+    document.getElementById('btn4').disabled = false;
+  }
+
+  function doubleVote() {
+    show('out4', `
+      <div><span class="field-key">transition:</span> <span class="field-val">cast_vote (attempt)</span></div>
+      <div><span class="field-key">nullifier:</span> <span class="nullifier">${nullifier}</span></div>
+      <br>
+      <div>finalize cast_vote check:</div>
+      <div>  nullifiers[${nullifier.slice(0,20)}...] = <span class="field-val">true</span> ← already voted!</div>
+      <div>  assert(!already_voted) → <span class="error">FAILS</span></div>
+      <br>
+      <div class="error">❌ Transaction Rejected — Double Vote Prevented!</div>
+      <br>
+      <div style="color:#888;font-size:0.85em">The nullifier hash was already recorded on-chain. The ZK proof is valid but the finalize check rejects it. The voter cannot vote twice, and cannot prove to anyone how they voted.</div>
+    `);
+  }
+
+  function updateTally() {
+    const total = votes.reduce((a,b) => a+b, 0);
+    votes.forEach((v, i) => {
+      const pct = total ? (v/total*100) : 0;
+      const bar = document.getElementById('bar'+(i+1));
+      bar.style.width = pct + '%';
+      bar.textContent = v;
+    });
+  }
+</script>
+
+</body>
+</html>
